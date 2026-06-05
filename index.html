@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OBJECT DRAW — Holographic Hand-Tracking Studio</title>
+
+  <!-- Three.js CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+  <!-- MediaPipe Hands -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@300;400;600&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <!-- ── BOOT OVERLAY ── -->
+  <div id="boot-overlay">
+    <div class="boot-content">
+      <div class="boot-logo">
+        <span class="logo-aether">OBJECT</span>
+        <span class="logo-draw">DRAW</span>
+      </div>
+      <div class="boot-subtitle">Holographic Gesture Studio v2.0</div>
+      <div class="boot-bar-wrap"><div class="boot-bar"></div></div>
+      <div class="boot-status" id="boot-status">Initializing neural renderer…</div>
+    </div>
+  </div>
+
+  <!-- ── SCAN LINES ── -->
+  <div class="scanlines" aria-hidden="true"></div>
+
+  <!-- ── THREE.JS CANVAS CONTAINER ── -->
+  <div id="canvas-container"></div>
+
+  <!-- ── WEBCAM (hidden, used for MediaPipe) ── -->
+  <video id="webcam" autoplay playsinline muted></video>
+
+  <!-- ── FACE PREVIEW WIDGET (bottom-right) ── -->
+  <div id="face-preview">
+    <div class="face-preview-header">
+      <span class="face-preview-dot"></span>
+      <span class="face-preview-title">LIVE FEED</span>
+      <button id="face-preview-toggle" title="Hide/Show">⊠</button>
+    </div>
+    <div class="face-preview-body">
+      <video id="face-video" autoplay playsinline muted></video>
+      <canvas id="face-overlay"></canvas>
+      <div class="face-preview-scan"></div>
+      <div class="face-corner tl"></div>
+      <div class="face-corner tr"></div>
+      <div class="face-corner bl"></div>
+      <div class="face-corner br"></div>
+      <div class="face-status" id="face-status">NO SIGNAL</div>
+    </div>
+  </div>
+
+  <!-- ── GESTURE HUD (top-center) ── -->
+  <div id="gesture-hud">
+    <div class="gesture-icon" id="gesture-display">✋</div>
+    <div class="gesture-label" id="gesture-label">READY</div>
+  </div>
+
+  <!-- ── CURSOR DOT ── -->
+  <div id="cursor-dot"></div>
+  <div id="cursor-ring"></div>
+
+  <!-- ── TOP STATUS BAR ── -->
+  <header id="top-bar">
+    <div class="top-bar-left">
+      <div class="logo-mark">⬡</div>
+      <span class="app-name">OBJECT<span class="accent">DRAW</span></span>
+    </div>
+    <div class="top-bar-center">
+      <div class="status-pill" id="tracking-status">
+        <span class="status-dot"></span>
+        <span id="status-text">OFFLINE</span>
+      </div>
+    </div>
+    <div class="top-bar-right">
+      <div class="fps-counter">
+        <span class="fps-label">FPS</span>
+        <span id="fps-value">--</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- ── SIDE PANEL (left) ── -->
+  <aside id="side-panel">
+
+    <!-- Camera Start -->
+    <div class="panel-section">
+      <button id="btn-camera" class="neo-btn primary">
+        <span class="btn-icon">◎</span>
+        <span>START CAMERA</span>
+      </button>
+    </div>
+
+    <!-- Drawing Mode -->
+    <div class="panel-section">
+      <div class="section-label">DRAW MODE</div>
+      <div class="mode-grid" id="mode-grid">
+        <button class="mode-btn active" data-mode="line">
+          <span class="mode-icon">〰</span>
+          <span>LINE</span>
+        </button>
+        <button class="mode-btn" data-mode="particle">
+          <span class="mode-icon">✦</span>
+          <span>PARTICLE</span>
+        </button>
+        <button class="mode-btn" data-mode="ribbon">
+          <span class="mode-icon">🎗</span>
+          <span>RIBBON</span>
+        </button>
+        <button class="mode-btn" data-mode="shape">
+          <span class="mode-icon">◈</span>
+          <span>3D SHAPE</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Color Palette -->
+    <div class="panel-section">
+      <div class="section-label">COLOR</div>
+      <div class="color-ring" id="color-ring">
+        <button class="color-swatch active" data-color="#00f5ff" style="--c:#00f5ff"></button>
+        <button class="color-swatch" data-color="#ff00ff" style="--c:#ff00ff"></button>
+        <button class="color-swatch" data-color="#7fff00" style="--c:#7fff00"></button>
+        <button class="color-swatch" data-color="#ff6600" style="--c:#ff6600"></button>
+        <button class="color-swatch" data-color="#ffffff" style="--c:#ffffff"></button>
+        <button class="color-swatch" data-color="#ff2d78" style="--c:#ff2d78"></button>
+      </div>
+    </div>
+
+    <!-- Brush Size -->
+    <div class="panel-section">
+      <div class="section-label">BRUSH SIZE <span id="brush-val">3</span></div>
+      <input type="range" id="brush-size" min="1" max="10" value="3" class="neo-slider" />
+    </div>
+
+    <!-- Glow Intensity -->
+    <div class="panel-section">
+      <div class="section-label">GLOW <span id="glow-val">80</span>%</div>
+      <input type="range" id="glow-intensity" min="0" max="100" value="80" class="neo-slider" />
+    </div>
+
+    <!-- Smoothing Speed -->
+    <div class="panel-section">
+      <div class="section-label">SMOOTHING <span id="smooth-val">12</span>%</div>
+      <input type="range" id="smooth-speed" min="3" max="60" value="12" class="neo-slider" />
+      <div style="font-size:0.52rem;color:rgba(0,245,255,0.35);margin-top:2px;">Low = smoother, High = faster</div>
+    </div>
+
+    <!-- Actions -->
+    <div class="panel-section">
+      <button id="btn-clear" class="neo-btn danger">
+        <span class="btn-icon">⌫</span>
+        <span>CLEAR SCENE</span>
+      </button>
+      <button id="btn-export-png" class="neo-btn secondary">
+        <span class="btn-icon">↯</span>
+        <span>EXPORT PNG</span>
+      </button>
+      <button id="btn-export-gltf" class="neo-btn secondary">
+        <span class="btn-icon">⬡</span>
+        <span>EXPORT GLTF</span>
+      </button>
+    </div>
+
+    <!-- Audio -->
+    <div class="panel-section">
+      <div class="section-label">AUDIO REACT</div>
+      <button id="btn-audio" class="neo-btn secondary toggle-btn">
+        <span class="btn-icon">♬</span>
+        <span>ENABLE MIC</span>
+      </button>
+    </div>
+
+  </aside>
+
+  <!-- ── GESTURE GUIDE (right) ── -->
+  <aside id="gesture-guide">
+    <div class="section-label">GESTURES</div>
+    <div class="gesture-item">
+      <div class="g-icon">☝</div>
+      <div class="g-text"><b>INDEX FINGER</b><br/>Draw in air</div>
+    </div>
+    <div class="gesture-item">
+      <div class="g-icon">🤏</div>
+      <div class="g-text"><b>PINCH</b><br/>Cycle color</div>
+    </div>
+    <div class="gesture-item">
+      <div class="g-icon">✋</div>
+      <div class="g-text"><b>OPEN PALM</b><br/>Clear scene</div>
+    </div>
+    <div class="gesture-item">
+      <div class="g-icon">✊</div>
+      <div class="g-text"><b>FIST</b><br/>Pause drawing</div>
+    </div>
+    <div class="gesture-item">
+      <div class="g-icon">✌</div>
+      <div class="g-text"><b>PEACE SIGN</b><br/>Next mode</div>
+    </div>
+  </aside>
+
+  <!-- ── BOTTOM HUD ── -->
+  <div id="bottom-hud">
+    <div class="hud-stat">
+      <div class="hud-label">VERTICES</div>
+      <div class="hud-value" id="stat-vertices">0</div>
+    </div>
+    <div class="hud-stat">
+      <div class="hud-label">OBJECTS</div>
+      <div class="hud-value" id="stat-objects">0</div>
+    </div>
+    <div class="hud-stat">
+      <div class="hud-label">HAND CONF.</div>
+      <div class="hud-value" id="stat-confidence">--</div>
+    </div>
+    <div class="hud-stat">
+      <div class="hud-label">DEPTH</div>
+      <div class="hud-value" id="stat-depth">--</div>
+    </div>
+  </div>
+
+  <!-- ── NOTIFICATION TOAST ── -->
+  <div id="toast"></div>
+
+  <script type="module" src="script.js"></script>
+</body>
+</html>
